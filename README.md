@@ -18,19 +18,19 @@ OpenAI 兼容 API 的非抢占式并发调度代理。**TypeScript 原生 ESM，
 
 ## 快速开始（npx 零安装）
 
-包名为 `aifs`，同时注册 `aifs` 和 `fairshare-ai` 两个命令名。
+npm 包名为 `@pasumao/aifs`（scoped 公开包），安装后同时提供 `aifs` 和 `fairshare-ai` 两个命令名。用 `npx @pasumao/aifs ...` 运行时，npm 会自动调用其中的 `aifs` 命令。
 
 ```bash
 # 1. 本地模型：连接本机 8081 引擎，限制并发 4
-npx aifs --upstream http://127.0.0.1:8081/v1 --concurrency 4
+npx @pasumao/aifs --upstream http://127.0.0.1:8081/v1 --concurrency 4
 
 # 2. 商用订阅：API key 走环境变量，限制并发 4，指定客户端密钥
 # Linux / macOS：
-OPENAI_API_KEY=sk-xxx npx aifs -u https://api.example.com/v1 --api-key-env OPENAI_API_KEY -C 4 --client-key mykey=sk-local-123
+OPENAI_API_KEY=sk-xxx npx @pasumao/aifs -u https://api.example.com/v1 --api-key-env OPENAI_API_KEY -C 4 --client-key mykey=sk-local-123
 # Windows PowerShell：
-# $env:OPENAI_API_KEY="sk-xxx"; npx aifs -u https://api.example.com/v1 --api-key-env OPENAI_API_KEY -C 4 --client-key mykey=sk-local-123
+# $env:OPENAI_API_KEY="sk-xxx"; npx @pasumao/aifs -u https://api.example.com/v1 --api-key-env OPENAI_API_KEY -C 4 --client-key mykey=sk-local-123
 
-# 3. 尚未发布到 npm 时，直接用本地打好的 tgz 运行：
+# 3. 直接用本地打好的 tgz 运行（免全局安装）：
 npx --yes --package ./aifs-0.2.0.tgz aifs --help
 ```
 
@@ -52,7 +52,7 @@ npx --yes --package ./aifs-0.2.0.tgz aifs --help
 - **纯内存运行**：当上述位置都找不到 `config.json`、且传了任意运行参数时，基于内置默认值加参数在内存中运行，**不写 `config.json`**，避免把命令行里的密钥落盘。加 `--save-config` 才会把合并后的完整配置以 `0600` 权限写入配置文件并继续启动服务。
 - **自动密钥**：未提供任何非空 `clientKeys` 时，自动生成随机客户端密钥与管理令牌，写入数据目录 `client-keys.json`（0600）与 `admin-token.txt`（0600）。**终端只打印文件路径，不打印密钥明文**。
 - **配置预览**：单独使用 `--print-config` 时，把合并后的最终配置（密钥全部显示为 `***`）以纯 JSON 输出到 stdout 后退出，不启动服务、不写任何文件（若同时叠加 `--save-config`，则会先落盘再打印）。
-- **完全裸跑 `npx aifs`**（没有任何参数且找不到配置文件）：在 `~/.config/aifs/config.json` 自动生成默认配置与随机密钥后启动。
+- **完全裸跑 `npx @pasumao/aifs`**（没有任何参数且找不到配置文件）：在 `~/.config/aifs/config.json` 自动生成默认配置与随机密钥后启动。
 
 > **两点实用说明**：
 > - `--client-key` 与 `clientKeys` 是按「密钥名称」合并的：如果 `config.json` 里已有名为 `a` 的密钥，命令行传 `--client-key b=...` 会新增 `b` 而保留 `a`；同名传入则覆盖 `a`。
@@ -202,7 +202,14 @@ chmod 600 config.json
 npm start                            # 等价于 node dist/cli.js，可追加任意 CLI 参数
 ```
 
-从本地目录或 tgz 全局安装时，**先打包成 tgz 再安装**（不要 `npm i -g .`，目录全局安装不经过 `files` 白名单过滤，会把本地 `config.json` 和 `data/` 里的密钥拷进全局目录）：
+从 npm 全局安装（安装后直接用 `aifs` 或 `fairshare-ai` 命令）：
+
+```bash
+npm install -g @pasumao/aifs
+aifs --config /path/to/config.json    # 或 fairshare-ai
+```
+
+从本地 tgz 全局安装时，**先打包成 tgz 再安装**（不要 `npm i -g .`，目录全局安装不经过 `files` 白名单过滤，会把本地 `config.json` 和 `data/` 里的密钥拷进全局目录）：
 
 ```bash
 npm pack --pack-destination /tmp/pkg
@@ -225,7 +232,7 @@ npm test            # pretest 清理 dist-test；编译最新 dist/ 与测试到
 
 ```bash
 npm pack --dry-run   # 检查发布文件清单（仅模拟，不上传；会自动执行 prepack 构建）
-npm publish          # package.json 的 publishConfig 已锁定 https://registry.npmjs.org
+npm publish          # publishConfig 已锁定官方源并设置 access=public（scoped 包默认私有，必须带此项）
 ```
 
 `package.json` 的 `files` 白名单只包含 `dist/`、`public/`、`README.md`、`当前实现文档.md`、`config.example.json`（npm 另自动附带 `package.json` 和 `LICENSE`），打包与 `publish` 前都会通过 `prepack` 自动重新编译 `dist/`。
