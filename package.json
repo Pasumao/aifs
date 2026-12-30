@@ -14,8 +14,8 @@
   ],
   "type": "module",
   "bin": {
-    "aifs": "./dist/cli.js",
-    "fairshare-ai": "./dist/cli.js"
+    "aifs": "dist/cli.js",
+    "fairshare-ai": "dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
