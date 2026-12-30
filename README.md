@@ -212,7 +212,7 @@ aifs --config /path/to/config.json    # 或 fairshare-ai
 
 systemd 部署参考 `deploy/fairshare-ai.service`。`SIGTERM` 会触发优雅关闭：停止接收新连接并等待最多 5 秒让在飞请求跑完后退出（退出码 0），因此单元文件使用 `Restart=always`（显式 `systemctl stop` 不会自动重启）。
 
-8460 服务器面板模块（`/home/psm/server-panel/server/modules/fairshare.js`）**无需任何修改**：本项目保留了 `/__proxy/state`、`data/audit.ndjson`、`/__proxy/admin` 和 `/__ui` 兼容接口。
+8460 服务器面板模块（`/home/psm/server-panel/server/modules/fairshare.js`）**无需任何修改**：本项目保留了 `/__proxy/state`、`data/audit.ndjson`、`/__proxy/admin` 和 `/__ui` 兼容接口。另外 `/v1/models` 在透传上游模型列表时会自动补齐缺失的顶层 `context_window` / `max_output_tokens`（兼容只认 `context_window` 的客户端），且客户端主动取消请求不会触发面板误报上游离线。
 
 ## 测试与发布
 

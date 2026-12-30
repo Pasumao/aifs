@@ -47,7 +47,16 @@ export async function startMockUpstream(opts: { limit?: number; defaultDelayMs?:
     void (async () => {
       if (req.method === 'GET' && req.url === '/v1/models') {
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(JSON.stringify({ object: 'list', data: [{ id: 'mock-model-1', object: 'model' }] }));
+        res.end(JSON.stringify({
+          object: 'list',
+          data: [{
+            id: 'mock-model-1',
+            object: 'model',
+            status: { value: 'loaded' },
+            meta: { n_ctx: 131072 },
+            architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] },
+          }],
+        }));
         return;
       }
       if (req.method !== 'POST' || req.url !== '/v1/chat/completions') {

@@ -129,7 +129,7 @@ export async function createAifsServer(opts: { config: AppConfig; configPath: st
   let sseTimer: NodeJS.Timeout | null = null;
   let idSeq = 0;
   let closed = false;
-  const upstreamTrack = { lastStatus: null as number | null, lastError: null as string | null, lastContactAt: null as number | null, lastModel: null as string | null };
+  const upstreamTrack = { lastStatus: null as number | null, lastError: null as string | null, lastContactAt: null as number | null, lastModel: null as string | null, lastMaxContext: null as number | null };
 
   let auditWriteWarned = false;
   let auditChain: Promise<void> = Promise.resolve();
@@ -196,7 +196,7 @@ export async function createAifsServer(opts: { config: AppConfig; configPath: st
         model: config.upstream.model || upstreamTrack.lastModel,
         serving: s.concurrency,
         requested: s.concurrency,
-        maxContext: config.budget.maxContextTokens,
+        maxContext: config.budget.maxContextTokens ?? upstreamTrack.lastMaxContext,
         live: { queued: s.queued, running: s.running },
         error: upstreamTrack.lastError,
       },
@@ -260,6 +260,27 @@ export async function createAifsServer(opts: { config: AppConfig; configPath: st
     return true;
   }
 
+  function modelWindowFields(m: Record<string, unknown>): { ctx: number | null; maxOut: number | null } {
+    const numPos = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    const meta = isPlainObject(m['meta']) ? m['meta'] : {};
+    const ctx = numPos(m['context_window']) ?? numPos(meta['n_ctx']) ?? numPos(config.budget.maxContextTokens);
+    const maxOut = numPos(m['max_output_tokens']) ?? numPos(config.budget.outputCapTokens) ?? ctx;
+    return { ctx, maxOut };
+  }
+
+  function enrichModelsBody(rawBody: unknown): unknown {
+    if (!isPlainObject(rawBody) || !Array.isArray(rawBody['data'])) return rawBody;
+    const data = rawBody['data'].map((item) => {
+      if (!isPlainObject(item)) return item;
+      const { ctx, maxOut } = modelWindowFields(item);
+      const out: Record<string, unknown> = { ...item };
+      if (ctx != null && !(typeof out['context_window'] === 'number' && out['context_window'] > 0)) out['context_window'] = ctx;
+      if (maxOut != null && !(typeof out['max_output_tokens'] === 'number' && out['max_output_tokens'] > 0)) out['max_output_tokens'] = maxOut;
+      return out;
+    });
+    return { ...rawBody, data };
+  }
+
   function handleModels(req: http.IncomingMessage, res: http.ServerResponse): void {
     setCors(res);
     if (!matchClientKey(config, extractBearer(req))) {
@@ -267,10 +288,27 @@ export async function createAifsServer(opts: { config: AppConfig; configPath: st
       return;
     }
     void fetchUpstreamModels(config).then((r) => {
-      if (r && r.status >= 200 && r.status < 300) sendJson(res, 200, r.body);
-      else {
+      if (r && r.status >= 200 && r.status < 300) {
+        upstreamTrack.lastStatus = r.status;
+        upstreamTrack.lastContactAt = Date.now();
+        if (isPlainObject(r.body) && Array.isArray(r.body['data'])) {
+          for (const item of r.body['data']) {
+            if (isPlainObject(item) && typeof item['id'] === 'string' && item['id']) {
+              upstreamTrack.lastModel = config.upstream.model || item['id'];
+              const { ctx } = modelWindowFields(item);
+              if (ctx != null) upstreamTrack.lastMaxContext = ctx;
+              break;
+            }
+          }
+        }
+        sendJson(res, 200, enrichModelsBody(r.body));
+      } else {
         const model = config.upstream.model || upstreamTrack.lastModel || 'aifs-default';
-        sendJson(res, 200, { object: 'list', data: [{ id: model, object: 'model', created: Math.floor(Date.now() / 1000), owned_by: 'aifs' }] }, { 'x-aifs-fallback': '1' });
+        const fallback: Record<string, unknown> = { id: model, object: 'model', created: Math.floor(Date.now() / 1000), owned_by: 'aifs' };
+        const { ctx, maxOut } = modelWindowFields(fallback);
+        if (ctx != null) fallback['context_window'] = ctx;
+        if (maxOut != null) fallback['max_output_tokens'] = maxOut;
+        sendJson(res, 200, { object: 'list', data: [fallback] }, { 'x-aifs-fallback': '1' });
       }
     });
   }
@@ -357,9 +395,12 @@ export async function createAifsServer(opts: { config: AppConfig; configPath: st
           }),
           onClamp: (c) => { clampInfo = c; },
         });
-        upstreamTrack.lastStatus = outcome.status;
-        upstreamTrack.lastContactAt = Date.now();
-        upstreamTrack.lastError = outcome.error;
+        // 客户端主动取消/断开（status 为 null 且 aborted）不刷新上游健康状态，避免面板误报「上游失联」
+        if (!(outcome.aborted && outcome.status == null)) {
+          upstreamTrack.lastStatus = outcome.status;
+          upstreamTrack.lastContactAt = Date.now();
+          upstreamTrack.lastError = outcome.error;
+        }
         return outcome;
       },
     });

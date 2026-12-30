@@ -300,6 +300,34 @@ test('鉴权、脱敏、状态接口全集、Prometheus、SSE 实时帧、面板
     assert.equal(typeof lsch['paused'], 'boolean');
     assert.equal(typeof (legacy['upstream'] as Record<string, Record<string, unknown>>)['live']?.['queued'], 'number');
 
+    // /v1/models 透传时补齐 context_window（兼容 Hermes 等探测 context_window 的客户端），保留上游原始字段
+    const modelsRes = await fetch(`${p.base}/v1/models`, { headers: { authorization: `Bearer ${CLIENT_KEY}` } });
+    assert.equal(modelsRes.status, 200);
+    const modelsBody = await modelsRes.json() as { data: Array<Record<string, unknown>> };
+    assert.equal(modelsBody.data[0]!['context_window'], 131072);
+    assert.equal(modelsBody.data[0]!['max_output_tokens'], 131072);
+    assert.deepEqual(modelsBody.data[0]!['meta'], { n_ctx: 131072 });
+    assert.deepEqual(modelsBody.data[0]!['architecture'], { input_modalities: ['text', 'image'], output_modalities: ['text'] });
+
+    const legacyAfterModels = await (await fetch(`${p.base}/__proxy/state`)).json() as { upstream: Record<string, unknown> };
+    assert.equal(legacyAfterModels.upstream['model'], 'mock-model-1');
+    assert.equal(legacyAfterModels.upstream['maxContext'], 131072);
+    assert.equal(legacyAfterModels.upstream['online'], true);
+
+    // 客户端主动取消/断开（如按 ESC）不得把面板 upstream.online 误报为 false
+    const abortCtrl = new AbortController();
+    const pendingChat = fetch(`${p.base}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${CLIENT_KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'DELAY:600' }] }),
+      signal: abortCtrl.signal,
+    }).catch(() => null);
+    setTimeout(() => abortCtrl.abort(), 50);
+    await pendingChat;
+    await new Promise((r) => setTimeout(r, 200));
+    const legacyAfterAbort = await (await fetch(`${p.base}/__proxy/state`)).json() as { upstream: Record<string, unknown> };
+    assert.equal(legacyAfterAbort.upstream['online'], true, '客户端主动断开不应误报上游离线');
+
     // audit.ndjson 字段兼容
     const auditPath = path.join(p.dataDir, 'audit.ndjson');
     await waitFor(() => fs.existsSync(auditPath) && fs.readFileSync(auditPath, 'utf8').trim().length > 0, 1000, 'audit.ndjson 写入');
