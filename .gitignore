@@ -1,0 +1,9 @@
+config.json
+data/
+node_modules/
+dist/
+dist-test/
+*.log
+*.pid
+
+*.tgz

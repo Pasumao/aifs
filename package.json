@@ -1,0 +1,64 @@
+{
+  "name": "aifs",
+  "version": "0.2.0",
+  "description": "aifs：OpenAI 兼容 API 的非抢占式并发调度代理——多级队列、短提示词优先、老化防饥饿、工具调用挂起与异步换手；客户端与服务端同一套代码，支持 npx 零安装运行",
+  "keywords": [
+    "openai",
+    "llm",
+    "proxy",
+    "scheduler",
+    "concurrency",
+    "rate-limit",
+    "queue",
+    "fairshare"
+  ],
+  "type": "module",
+  "bin": {
+    "aifs": "./dist/cli.js",
+    "fairshare-ai": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Pasumao/aifs.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Pasumao/aifs/issues"
+  },
+  "homepage": "https://github.com/Pasumao/aifs#readme",
+  "files": [
+    "dist/",
+    "public/",
+    "README.md",
+    "当前实现文档.md",
+    "config.example.json"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && node --test --test-concurrency=1 dist-test/test/*.test.js",
+    "start": "node dist/cli.js",
+    "prepack": "npm run build",
+    "pretest": "node -e \"fs.rmSync('dist-test',{recursive:true,force:true})\""
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "22.20.8"
+  },
+  "license": "MIT"
+}
