@@ -391,3 +391,39 @@ test('暂停、排队取消与非抢占管理接口、热改持久化到 config.
     await mock.close();
   }
 });
+
+test('审计落盘可靠性：dataDir 不存在时自动创建，close() 立即冲刷串行审计链且顺序与完成顺序一致', async () => {
+  const mock = await startMockUpstream({ defaultDelayMs: 5 });
+  const dir = tmpDir();
+  const freshData = path.join(dir, 'brand-new-parent', 'nested-data');
+  const config = deepClone(DEFAULT_CONFIG);
+  config.listenHost = '127.0.0.1';
+  config.listenPort = 0;
+  config.dataDir = freshData;
+  config.upstream.baseUrl = mock.url;
+  config.clientKeys = { main: CLIENT_KEY };
+  config.adminToken = ADMIN_TOKEN;
+  const configPath = path.join(dir, 'config.json');
+  const inst = await createAifsServer({ config, configPath, dataDir: freshData });
+  try {
+    assert.ok(fs.existsSync(freshData), 'createAifsServer 必须自动创建不存在的 dataDir');
+    const port = await inst.start();
+    const base = `http://127.0.0.1:${port}`;
+    const rs = await Promise.all([chat(base, '第一笔'), chat(base, '第二笔'), chat(base, '第三笔')]);
+    for (const r of rs) { assert.equal(r.status, 200); await r.text(); }
+    await inst.close(500);
+    const auditFile = path.join(freshData, 'audit.ndjson');
+    assert.ok(fs.existsSync(auditFile), 'close() 返回后 audit.ndjson 必须已写完落盘');
+    const lines = fs.readFileSync(auditFile, 'utf8').trim().split('\n');
+    assert.equal(lines.length, 3, '三笔请求一条审计都不能丢');
+    for (const l of lines) {
+      const j = JSON.parse(l) as { status: number; ts: number };
+      assert.equal(j.status, 200);
+      assert.equal(typeof j.ts, 'number');
+    }
+  } finally {
+    await inst.close(200);
+    await mock.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

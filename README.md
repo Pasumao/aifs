@@ -218,7 +218,7 @@ systemd 部署参考 `deploy/fairshare-ai.service`。`SIGTERM` 会触发优雅�
 
 ```bash
 npm run typecheck   # 全量类型检查（含 test/）
-npm test            # pretest 清理 dist-test；编译最新 dist/ 与测试到 dist-test/ 后运行 24 项 node:test 测试
+npm test            # pretest 清理 dist-test；编译最新 dist/ 与测试到 dist-test/ 后运行 26 项 node:test 测试
 ```
 
 发布到 npm 官方源（需先 `npm login` 或配置好 token；账号开启 2FA 时按提示输入验证码）：

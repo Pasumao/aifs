@@ -284,9 +284,55 @@ test('子进程纯内存启动：CLI 参数生效、真实转发成功、不落 
     assert.equal(body.choices[0]!.message.content, 'CLI_OK');
     assert.deepEqual(up.authHeaders, [`Bearer ${UP_KEY}`], '上游应收到 --api-key 传入的 Authorization');
 
+    const defAudit = path.join(dir, 'fake-home', '.config', 'aifs', 'data', 'audit.ndjson');
+    const dl = Date.now() + 3000;
+    while (!fs.existsSync(defAudit) && Date.now() < dl) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(fs.existsSync(defAudit), '纯内存默认 dataDir 应自动创建并落盘 audit.ndjson');
     const code = await stopChild(child);
     if (process.platform !== 'win32') assert.equal(code, 0, '非 Windows 平台 SIGTERM 优雅退出码应为 0');
     child = null;
+  } finally {
+    if (child) await stopChild(child);
+    await up.close();
+  }
+});
+
+test('子进程纯内存指定全新 --data-dir 且已传 --client-key：自动建目录并落盘审计', async () => {
+  const dir = tmpDir();
+  const up = await startRecordingUpstream();
+  const CK_KEY = 'cli-client-secret-fresh-audit-1';
+  const dataDir = path.join(dir, 'not-yet-created', 'nested-audit');
+  let child: ChildProcess | null = null;
+  try {
+    child = spawn(process.execPath, [
+      CLI_PATH, '--port', '0', '--upstream', up.url,
+      '--client-key', `main=${CK_KEY}`, '--data-dir', dataDir,
+    ], { cwd: dir, env: cleanEnv(dir), stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '';
+    child.stdout!.on('data', (d) => { out += String(d); });
+    const port = await new Promise<number>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`等待监听超时 out=${out}`)), 10000);
+      child!.stdout!.on('data', () => {
+        const m = out.match(/监听 http:\/\/127\.0\.0\.1:(\d+)/);
+        if (m) { clearTimeout(timer); resolve(Number(m[1])); }
+      });
+      child!.once('exit', (c) => { clearTimeout(timer); reject(new Error(`子进程提前退出 code=${c}`)); });
+    });
+    const resp = await fetch(`http://127.0.0.1:${port}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${CK_KEY}` },
+      body: JSON.stringify({ model: 'm', messages: [{ role: 'user', content: 'hi' }], max_tokens: 16 }),
+    });
+    assert.equal(resp.status, 200);
+    await resp.text();
+    const auditFile = path.join(dataDir, 'audit.ndjson');
+    const dl = Date.now() + 3000;
+    while (!fs.existsSync(auditFile) && Date.now() < dl) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(fs.existsSync(auditFile), '指定全新 --data-dir 时必须落盘 audit.ndjson');
+    await stopChild(child);
+    child = null;
+    const recs = fs.readFileSync(auditFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { status: number });
+    assert.ok(recs.some((r) => r.status === 200), 'audit.ndjson 应包含已完成的 200 请求记录');
   } finally {
     if (child) await stopChild(child);
     await up.close();

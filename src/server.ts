@@ -117,6 +117,7 @@ function memMiB(bytes: number): number {
 
 export async function createAifsServer(opts: { config: AppConfig; configPath: string; dataDir: string; log?: (msg: string) => void }): Promise<AifsInstance> {
   const { config, configPath, dataDir } = opts;
+  fs.mkdirSync(dataDir, { recursive: true });
   const log = opts.log || (() => {});
   const version = readPkgVersion();
   const metrics = new Metrics();
@@ -130,11 +131,21 @@ export async function createAifsServer(opts: { config: AppConfig; configPath: st
   let closed = false;
   const upstreamTrack = { lastStatus: null as number | null, lastError: null as string | null, lastContactAt: null as number | null, lastModel: null as string | null };
 
+  let auditWriteWarned = false;
+  let auditChain: Promise<void> = Promise.resolve();
   function recordAudit(rec: AuditRecord): void {
     auditRing.push(rec);
     if (auditRing.length > 500) auditRing.shift();
     if (config.audit.enabled) {
-      fs.promises.appendFile(auditFile, JSON.stringify(rec) + '\n', 'utf8').catch(() => {});
+      const line = JSON.stringify(rec) + '\n';
+      auditChain = auditChain
+        .then(() => fs.promises.appendFile(auditFile, line, 'utf8'))
+        .catch((e: unknown) => {
+          if (!auditWriteWarned) {
+            auditWriteWarned = true;
+            log(`写入审计文件失败（后续写失败不再重复告警）：${auditFile} → ${(e as Error)?.message || String(e)}`);
+          }
+        });
     }
   }
 
@@ -621,6 +632,10 @@ export async function createAifsServer(opts: { config: AppConfig; configPath: st
         timer.unref();
         server.close(() => { clearTimeout(timer); resolve(); });
         server.closeIdleConnections();
+      });
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 2000);
+        auditChain.then(() => { clearTimeout(t); resolve(); }, () => { clearTimeout(t); resolve(); });
       });
     },
     buildStatus,
