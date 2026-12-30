@@ -36,7 +36,7 @@ const HELP_TEXT = `aifs —— OpenAI 兼容 API 的非抢占式并发调度代�
 只改 upstream.baseUrl、upstream.apiKey、concurrency，就能本地排队本地 AI 或给商用订阅限并发。
 
 用法：
-  npx aifs [选项]
+  npx @pasumao/aifs [选项]
   aifs [选项]
 
 基础选项：
@@ -101,13 +101,13 @@ AIFS_* 环境变量：
 
 示例：
   # 零配置连接本地模型，限制并发 4
-  npx aifs --upstream http://127.0.0.1:8081/v1 --concurrency 4
+  npx @pasumao/aifs --upstream http://127.0.0.1:8081/v1 --concurrency 4
 
   # 对接商用订阅 API（客户端限并发 4），并指定客户端密钥
-  npx aifs -u https://api.example.com/v1 --api-key-env OPENAI_API_KEY -C 4 --client-key mykey=sk-local-123
+  npx @pasumao/aifs -u https://api.example.com/v1 --api-key-env OPENAI_API_KEY -C 4 --client-key mykey=sk-local-123
 
   # 先看生效配置再启动
-  npx aifs -p 8082 -C 4 -u http://127.0.0.1:8081/v1 --print-config
+  npx @pasumao/aifs -p 8082 -C 4 -u http://127.0.0.1:8081/v1 --print-config
 
 常用入口：
   POST /v1/chat/completions   推理请求（Authorization: Bearer <clientKey>）

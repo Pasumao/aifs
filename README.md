@@ -1,3 +1,5 @@
+> **免责声明**：本项目纯vibecoding实现，很多功能没有实测，只有核心功能是测试无误的。如果有问题那欢迎提交pr，和issue。
+
 # aifs
 
 OpenAI 兼容 API 的非抢占式并发调度代理。**TypeScript 原生 ESM，零运行时依赖，Node ≥ 20。**

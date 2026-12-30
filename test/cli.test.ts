@@ -147,11 +147,12 @@ test('子进程 --version / --help / 错误退出码 1', () => {
   const dir = tmpDir();
   const v = runCli(['--version'], { cwd: dir });
   assert.equal(v.code, 0);
-  assert.equal(v.stdout.trim(), '0.2.0');
+  const pkgVersion = (JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { version: string }).version;
+  assert.equal(v.stdout.trim(), pkgVersion);
 
   const h = runCli(['-h'], { cwd: dir });
   assert.equal(h.code, 0);
-  assert.ok(h.stdout.includes('npx aifs'));
+  assert.ok(h.stdout.includes('npx @pasumao/aifs'));
   assert.ok(h.stdout.includes('--concurrency'));
 
   const bad = runCli(['--concurrency', 'abc'], { cwd: dir });

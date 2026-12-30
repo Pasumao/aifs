@@ -1,6 +1,6 @@
 {
   "name": "@pasumao/aifs",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "aifs：OpenAI 兼容 API 的非抢占式并发调度代理——多级队列、短提示词优先、老化防饥饿、工具调用挂起与异步换手；客户端与服务端同一套代码，支持 npx 零安装运行",
   "keywords": [
     "openai",
